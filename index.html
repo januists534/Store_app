@@ -252,32 +252,36 @@
                     <div class="card">${isTe ? "బల్క్ ఆర్డర్లు" : "Bulk orders"}: <strong>${state.bulk.length}</strong></div>
                     <button type="button" onclick="speak('Restock ${state.restock.length} items, dues ${pending} rupees', 'రీస్టాక్ ${state.restock.length}, బాకీ ${pending} రూపాయలు')">🔊 ${isTe ? "సారాంశం" : "Summary"}</button>
                     <div class="card">${state.updates.map(u => `<div>• ${u}</div>`).join("")}</div>`;
-            } else if (route === "products") {
-                const addForm = canEditStock() ? `
-                    <form class="card row" onsubmit="addProduct(event)">
-                        <input name="name" placeholder="Name (English)" required style="flex:1 1 140px" />
-                        <input name="te" placeholder="Telugu name (optional)" style="flex:1 1 140px" />
-                        <input name="price" type="number" min="1" placeholder="₹ Price" required style="width:95px" />
-                        <select name="unit">
-                            <option value="kg">kg</option>
-                            <option value="g">g</option>
-                            <option value="L">L</option>
-                            <option value="packet">packet</option>
-                            <option value="piece">piece</option>
-                        </select>
-                        <button type="submit" style="background:var(--blue);color:#fff">+ Add</button>
-                    </form>` : "";
-                app.innerHTML = statusHtml + addForm + state.products.map(p => `
-                    <div class="card">
-                        <div><strong>${isTe && p.te ? p.te : p.name}</strong> — ₹${p.price} / ${p.unit}</div>
-                        <button type="button" onclick="speak('${p.name} ${p.price} rupees per ${p.unit}', '${p.te || p.name} ${p.price} రూపాయలు')">🔊</button>
-                        ${canEditRestock() ? `<button type="button" onclick="addProductToRestock('${p.id}')">${t.restock}</button>` : ""}
-                        ${canEditStock() ? `
-                            <button type="button" onclick="editProduct('${p.id}')">${isTe ? "మార్చు" : "Edit"}</button>
-                            <button type="button" onclick="deleteProduct('${p.id}')">${isTe ? "తొలగించు" : "Delete"}</button>
-                        ` : ""}
-                    </div>`).join("");
-            } else if (route === "restock") {
+            } } else if (route === "products") {
+    const addForm = canEditStock() ? `
+        <form class="card row" onsubmit="addProduct(event)">
+            <input name="name" placeholder="Name (English)" required style="flex:1 1 140px" />
+            <input name="te" placeholder="Telugu name (optional)" style="flex:1 1 140px" />
+            <input name="price" type="number" min="1" placeholder="₹ Price" required style="width:95px" />
+            <input name="qty" type="text" placeholder="Qty (e.g. 50g, 3566g, 1/2)" style="width:150px" />
+            <select name="unit">
+                <option value="kg">kg</option>
+                <option value="g">g</option>
+                <option value="L">L</option>
+                <option value="packet">packet</option>
+                <option value="piece">piece</option>
+            </select>
+            <button type="submit" style="background:var(--blue);color:#fff">+ Add</button>
+        </form>` : "";
+    app.innerHTML = statusHtml + addForm + state.products.map(p => {
+        const qtyLabel = p.qty ? `${p.qty} ` : "";
+        return `
+            <div class="card">
+                <div><strong>${isTe && p.te ? p.te : p.name}</strong> — ₹${p.price} / ${qtyLabel}${p.unit}</div>
+                <button type="button" onclick="speak('${p.name} ${p.price} rupees per ${qtyLabel}${p.unit}', '${p.te || p.name} ${p.price} రూపాయలు')">🔊</button>
+                ${canEditRestock() ? `<button type="button" onclick="addProductToRestock('${p.id}')">${t.restock}</button>` : ""}
+                ${canEditStock() ? `
+                    <button type="button" onclick="editProduct('${p.id}')">${isTe ? "మార్చు" : "Edit"}</button>
+                    <button type="button" onclick="deleteProduct('${p.id}')">${isTe ? "తొలగించు" : "Delete"}</button>
+                ` : ""}
+            </div>`;
+    }).join("");
+} else if (route === "restock") {
                 const addIdeaForm = canEditIdeas() ? `
                     <form class="card row" onsubmit="addIdea(event)">
                         <input name="name" placeholder="${isTe ? "సూచన పేరు" : "Idea name"}" required style="flex:1 1 140px" />
@@ -370,40 +374,47 @@
 }
         }
 
-        function addProduct(e) {
-            e.preventDefault();
-            if (!canEditStock()) return;
-            const f = e.target;
-            const name = f.name.value.trim();
-            const te = f.te.value.trim();
-            const price = Number(f.price.value);
-            const unit = f.unit.value;
-            if (!name || !price) return;
+function addProduct(e) {
+    e.preventDefault();
+    if (!canEditStock()) return;
+    const f = e.target;
+    const name = f.name.value.trim();
+    const te = f.te.value.trim();
+    const price = Number(f.price.value);
+    const qty = f.qty.value.trim();
+    const unit = f.unit.value;
+    if (!name || !price) return;
 
-            state.products.unshift({ id: "p" + Date.now(), name, te, price, unit });
-            logUpdate("Added product: " + name);
-            saveState();
-            render();
-        }
-        function editProduct(id) {
-            if (!canEditStock()) return;
-            const p = state.products.find(x => x.id === id);
-            if (!p) return;
-            const name = prompt("Product name (EN):", p.name);
-            if (name === null) return;
-            const te = prompt("Telugu name:", p.te || "");
-            if (te === null) return;
-            const price = Number(prompt("Price (₹):", p.price));
-            if (!price || price < 1) return;
-            const unit = prompt("Unit (kg, g, L, packet, piece):", p.unit) || p.unit;
+    state.products.unshift({ id: "p" + Date.now(), name, te, price, qty, unit });
+    logUpdate("Added product: " + name + (qty ? ` (${qty} ${unit})` : ""));
+    saveState();
+    render();
+}
 
-            p.name = name.trim() || p.name;
-            p.te = te.trim();
-            p.price = price;
-            p.unit = unit.trim() || p.unit;
-            logUpdate("Updated stock: " + p.name);
-            saveState();
-            render();
+function editProduct(id) {
+    if (!canEditStock()) return;
+    const p = state.products.find(x => x.id === id);
+    if (!p) return;
+    const name = prompt("Product name (EN):", p.name);
+    if (name === null) return;
+    const te = prompt("Telugu name:", p.te || "");
+    if (te === null) return;
+    const price = Number(prompt("Price (₹):", p.price));
+    if (!price || price < 1) return;
+    const qty = prompt("Quantity / weight (e.g. 50g, 3566g, 1/2):", p.qty || "");
+    if (qty === null) return;
+    const unit = prompt("Unit (kg, g, L, packet, piece):", p.unit) || p.unit;
+
+    p.name = name.trim() || p.name;
+    p.te = te.trim();
+    p.price = price;
+    p.qty = qty.trim();
+    p.unit = unit.trim() || p.unit;
+    logUpdate("Updated stock: " + p.name);
+    saveState();
+    render();
+}
+
         }
         function deleteProduct(id) {
             if (!canEditStock()) return;
