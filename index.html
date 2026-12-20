@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kirana Store</title>
+    <style>
+        :root {
+            --blue: #2563EB;
+            --bg: #F8FAFC;
+            --card: #FFFFFF;
+            --text: #0F172A;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            font-family: system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        header {
+            position: sticky;
+            top: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 16px;
+            background: var(--blue);
+            color: #fff;
+            z-index: 10;
+        }
+        main {
+            max-width: 520px;
+            margin: 0 auto;
+            padding: 16px;
+        }
+        .card {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+        button {
+            min-height: 44px;
+            padding: 8px 12px;
+            border: 0;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .drawer {
+            position: fixed;
+            inset: 0;
+            display: none;
+            background: rgba(0, 0, 0, 0.45);
+            z-index: 20;
+        }
+        .drawer.open {
+            display: flex;
+        }
+        .drawer-panel {
+            width: 260px;
+            background: #fff;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .hidden {
+            display: none !important;
+        }
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        input, select {
+            min-height: 44px;
+            padding: 8px 10px;
+            border: 1px solid #CBD5E1;
+            border-radius: 8px;
+            font-size: 15px;
+        }
+        .sync-status {
+            font-size: 12px;
+            color: #475569;
+            margin-bottom: 10px;
+        }
+    </style>
+    <link rel="icon" href="static/favicon.ico">
+
+</head>
+<body>
+    <header>
+        <button id="menuBtn" type="button" aria-label="Menu">☰</button>
+        <strong id="appTitle" style="flex:1">Krishna Store</strong>
+        <button id="rolePill" type="button">View Only</button>
+        <button id="langBtn" type="button">తెలుగు</button>
+    </header>
+    <nav id="drawer" class="drawer">
+        <div class="drawer-panel"></div>
+        <div id="drawerBackdrop" style="flex:1"></div>
+    </nav>
+    <main id="app"></main>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+        const FIREBASE_CONFIG = {
+        apiKey: "AIzaSyC3wLYsscdvDIMd0j9XhYeeH271nCws-t8",
+        authDomain: "krishna-store-257ab.firebaseapp.com",
+        projectId: "krishna-store-257ab",
+        storageBucket: "krishna-store-257ab.firebasestorage.app",
+        messagingSenderId: "118904653299",
+        appId: "1:118904653299:web:3c21ce25ebc61338207e86"
+    };
+
+        const STORE_DOC_PATH = ["kirana", "krishna_store"];
+
+        const DAD_PIN = "1234";
+        const I18N = {
+            en: {
+                nav: ["Dashboard", "Products", "Dues", "Restock List", "Bulk Orders", "Language (తెలుగు / EN)"],
+                edit: "Edit Mode",
+                view: "View Only",
+                restock: "+ Restock",
+                ideas: "New Product Ideas"
+            },
+            te: {
+                nav: ["డాష్‌బోర్డ్", "వస్తువులు", "బాకీలు", "రీస్టాక్ జాబితా", "బల్క్ ఆర్డర్లు", "భాష (తెలుగు / EN)"],
+                edit: "ఎడిట్ మోడ్",
+                view: "చూడటానికి మాత్రమే",
+                restock: "+ రీస్టాక్",
+                ideas: "కొత్త వస్తువుల సూచనలు"
+            }
+        };
+        const SEED = {
+            products: [
+                { id: "p1", name: "Sona Masoori Rice", te: "సోనా మసూరి బియ్యం", price: 62, unit: "kg" },
+                { id: "p2", name: "Toor Dal", te: "కంది పప్పు", price: 155, unit: "kg" },
+                { id: "p3", name: "Sunflower Oil", te: "సన్‌ఫ్లవర్ నూనె", price: 138, unit: "L" },
+                { id: "p4", name: "Sugar", te: "పంచదార", price: 44, unit: "kg" },
+                { id: "p5", name: "Milk", te: "పాలు", price: 30, unit: "packet" }
+            ],
+            dues: [{ id: "d1", name: "Ramesh", phone: "9876543210", amount: 850, lastPaid: "2026-12-10" }],
+            restock: [{ id: "r1", name: "Sugar", te: "పంచదార", qty: "2 bags", done: false }],
+            bulk: [{ id: "b1", customer: "Sri Sai Function", date: "2026-12-26", total: 14500, paid: 5000, status: "Pending", items: ["25 kg Rice", "15 L Oil"] }],
+            ideas: [
+                { name: "Ragi Flour", te: "రాగి పిండి", price: 70, unit: "kg" },
+                { name: "Jaggery Powder", te: "బెల్లం పొడి", price: 95, unit: "kg" }
+            ],
+            updates: ["Seeded initial shop data"]
+        };
+        const STORAGE_KEY = "kirana_state_v1";
+
+        let state = loadLocalState();
+        let route = "dashboard";
+        let isDad = false;
+        let lang = "en";
+        let syncLabel = "Local cache";
+        let isRemoteUpdate = false;
+        let storeRef = null;
+
+        function normalizeState(raw) {
+            const base = structuredClone(SEED);
+            if (!raw || typeof raw !== "object") return base;
+            return {
+                products: Array.isArray(raw.products) ? raw.products : base.products,
+                dues: Array.isArray(raw.dues) ? raw.dues : base.dues,
+                restock: Array.isArray(raw.restock) ? raw.restock : base.restock,
+                bulk: Array.isArray(raw.bulk) ? raw.bulk : base.bulk,
+                ideas: Array.isArray(raw.ideas) ? raw.ideas : base.ideas,
+                updates: Array.isArray(raw.updates) ? raw.updates.slice(0, 8) : base.updates
+            };
+        }
+        function loadLocalState() {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            return raw ? normalizeState(JSON.parse(raw)) : structuredClone(SEED);
+        }
+        function saveState() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            if (!storeRef || isRemoteUpdate) return;
+            syncLabel = lang === "te" ? "సింక్ అవుతోంది..." : "Syncing...";
+            render();
+            setDoc(storeRef, { ...state, updatedAt: Date.now() }, { merge: true })
+                .then(() => {
+                    syncLabel = lang === "te" ? "లైవ్ సింక్" : "Live sync";
+                    render();
+                })
+                .catch(() => {
+                    syncLabel = lang === "te" ? "ఆఫ్‌లైన్ (స్థానికంగా సేవ్ అయింది)" : "Offline (saved locally)";
+                    render();
+                });
+        }
+        function canEditStock() {
+            return isDad === true;
+        }
+        function canEditRestock() {
+            return true;
+        }
+        function canEditIdeas() {
+            return true;
+        }
+        function canEditDues() {
+            return true;
+        }
+        function canEditBulk() {
+    return true;
+        }
+
+        function logUpdate(msg) {
+            state.updates = [msg, ...state.updates].slice(0, 8);
+        }
+        function speak(enText, teText) {
+            if (!("speechSynthesis" in window)) return;
+            window.speechSynthesis.cancel();
+            const useTe = lang === "te" && Boolean(teText);
+            const utter = new SpeechSynthesisUtterance(useTe ? teText : enText);
+            utter.lang = useTe ? "te-IN" : "en-IN";
+            utter.rate = 0.85;
+            window.speechSynthesis.speak(utter);
+        }
+        function render() {
+            const t = I18N[lang];
+            const isTe = lang === "te";
+            document.getElementById("rolePill").textContent = isDad ? t.edit : t.view;
+            document.getElementById("langBtn").textContent = isTe ? "EN" : "తెలుగు";
+            renderDrawer(t.nav);
+
+            const app = document.getElementById("app");
+            const statusHtml = `<div class="sync-status">${syncLabel}</div>`;
+
+            if (route === "dashboard") {
+                const pending = state.dues.reduce((s, d) => s + d.amount, 0);
+                app.innerHTML = statusHtml + `
+                    <div class="card">${isTe ? "రీస్టాక్ వస్తువులు" : "Restock items"}: <strong>${state.restock.filter(i => !i.done).length}</strong></div>
+                    <div class="card">${isTe ? "బాకీ మొత్తం" : "Pending dues"}: <strong>₹${pending}</strong></div>
+                    <div class="card">${isTe ? "బల్క్ ఆర్డర్లు" : "Bulk orders"}: <strong>${state.bulk.length}</strong></div>
+                    <button type="button" onclick="speak('Restock ${state.restock.length} items, dues ${pending} rupees', 'రీస్టాక్ ${state.restock.length}, బాకీ ${pending} రూపాయలు')">🔊 ${isTe ? "సారాంశం" : "Summary"}</button>
+                    <div class="card">${state.updates.map(u => `<div>• ${u}</div>`).join("")}</div>`;
+            } else if (route === "products") {
+                const addForm = canEditStock() ? `
+                    <form class="card row" onsubmit="addProduct(event)">
+                        <input name="name" placeholder="Name (English)" required style="flex:1 1 140px" />
+                        <input name="te" placeholder="Telugu name (optional)" style="flex:1 1 140px" />
+                        <input name="price" type="number" min="1" placeholder="₹ Price" required style="width:95px" />
+                        <select name="unit">
+                            <option value="kg">kg</option>
+                            <option value="g">g</option>
+                            <option value="L">L</option>
+                            <option value="packet">packet</option>
+                            <option value="piece">piece</option>
+                        </select>
+                        <button type="submit" style="background:var(--blue);color:#fff">+ Add</button>
+                    </form>` : "";
+                app.innerHTML = statusHtml + addForm + state.products.map(p => `
+                    <div class="card">
+                        <div><strong>${isTe && p.te ? p.te : p.name}</strong> — ₹${p.price} / ${p.unit}</div>
+                        <button type="button" onclick="speak('${p.name} ${p.price} rupees per ${p.unit}', '${p.te || p.name} ${p.price} రూపాయలు')">🔊</button>
+                        ${canEditRestock() ? `<button type="button" onclick="addProductToRestock('${p.id}')">${t.restock}</button>` : ""}
+                        ${canEditStock() ? `
+                            <button type="button" onclick="editProduct('${p.id}')">${isTe ? "మార్చు" : "Edit"}</button>
+                            <button type="button" onclick="deleteProduct('${p.id}')">${isTe ? "తొలగించు" : "Delete"}</button>
+                        ` : ""}
+                    </div>`).join("");
+            } else if (route === "restock") {
+                const addIdeaForm = canEditIdeas() ? `
+                    <form class="card row" onsubmit="addIdea(event)">
+                        <input name="name" placeholder="${isTe ? "సూచన పేరు" : "Idea name"}" required style="flex:1 1 140px" />
+                        <input name="te" placeholder="${isTe ? "తెలుగు పేరు" : "Telugu name"}" style="flex:1 1 140px" />
+                        <input name="price" type="number" min="1" placeholder="₹" required style="width:90px" />
+                        <select name="unit">
+                            <option value="kg">kg</option>
+                            <option value="g">g</option>
+                            <option value="L">L</option>
+                            <option value="packet">packet</option>
+                            <option value="piece">piece</option>
+                        </select>
+                        <button type="submit" style="background:var(--blue);color:#fff">+ ${isTe ? "సూచన" : "Idea"}</button>
+                    </form>` : "";
+                app.innerHTML = statusHtml + `
+                    ${state.restock.map(r => `
+                        <div class="card">
+                            <span>${r.done ? "✓ " : ""}${isTe && r.te ? r.te : r.name} (${r.qty})</span>
+                            ${canEditRestock() ? `
+                                <button type="button" onclick="toggleRestock('${r.id}')">${isTe ? "పూర్తయింది" : "Done"}</button>
+                                <button type="button" onclick="editRestock('${r.id}')">${isTe ? "మార్చు" : "Edit"}</button>
+                                <button type="button" onclick="deleteRestock('${r.id}')">${isTe ? "తొలగించు" : "Delete"}</button>
+                            ` : ""}
+                        </div>`).join("")}
+                    <h3>${t.ideas}</h3>
+                    ${addIdeaForm}
+                    ${state.ideas.map((s, idx) => `
+                        <div class="card">
+                            <span>${isTe && s.te ? s.te : s.name} — ₹${s.price}/${s.unit}</span>
+                            ${canEditRestock() ? `<button type="button" onclick="addIdeaToRestock(${idx})">${t.restock}</button>` : ""}
+                            ${canEditIdeas() ? `
+                                <button type="button" onclick="editIdea(${idx})">${isTe ? "మార్చు" : "Edit"}</button>
+                                <button type="button" onclick="deleteIdea(${idx})">${isTe ? "తొలగించు" : "Delete"}</button>
+                            ` : ""}
+                        </div>`).join("")}`;
+            } else if (route === "dues") {
+                const addDueForm = canEditDues() ? `
+                    <form class="card row" onsubmit="addDue(event)">
+                        <input name="name" placeholder="Customer name" required style="flex:1 1 140px" />
+                        <input name="phone" type="tel" placeholder="Phone (optional)" style="flex:1 1 130px" />
+                        <input name="amount" type="number" min="1" placeholder="₹ Due" required style="width:95px" />
+                        <input name="lastPaid" type="date" value="${new Date().toISOString().slice(0, 10)}" style="flex:1 1 140px" />
+                        <button type="submit" style="background:var(--blue);color:#fff">+ Add Due</button>
+                    </form>` : "";
+
+                app.innerHTML = statusHtml + addDueForm + state.dues.map(d => `
+                    <div class="card">
+                        <strong>${d.name}</strong> — ₹${d.amount} (${isTe ? "చెల్లించినది" : "Paid"}: ${d.lastPaid || "—"})
+                        ${d.phone ? `<a href="tel:${d.phone}">${isTe ? "కాల్" : "Call"}</a>` : ""}
+                        <button type="button" onclick="speak('${d.name} owes ${d.amount} rupees', '${d.name} బాకీ ${d.amount} రూపాయలు')">🔊</button>
+                        ${canEditDues() ? `
+                            <button type="button" onclick="editDue('${d.id}')">${isTe ? "మార్చు" : "Edit"}</button>
+                            <button type="button" onclick="deleteDue('${d.id}')">${isTe ? "తొలగించు" : "Delete"}</button>
+                        ` : ""}
+                    </div>`).join("");
+            }else if (route === "bulk") {
+    const addBulkForm = canEditBulk() ? `
+        <form class="card row" onsubmit="addBulk(event)">
+            <input name="customer" placeholder="${isTe ? "కస్టమర్ పేరు" : "Customer name"}" required style="flex:1 1 150px" />
+            <input name="date" type="date" value="${new Date().toISOString().slice(0, 10)}" style="flex:1 1 135px" />
+            <input name="total" type="number" min="1" placeholder="${isTe ? "మొత్తం ₹" : "Total ₹"}" required style="width:105px" />
+            <input name="paid" type="number" min="0" value="0" placeholder="${isTe ? "చెల్లించినది ₹" : "Paid ₹"}" style="width:105px" />
+            <select name="status">
+                <option value="Pending">${isTe ? "పెండింగ్" : "Pending"}</option>
+                <option value="Delivered">${isTe ? "డెలివరీ అయింది" : "Delivered"}</option>
+                <option value="Cancelled">${isTe ? "రద్దయింది" : "Cancelled"}</option>
+            </select>
+            <input name="items" placeholder="${isTe ? "వస్తువులు (కామాతో వేరు చేయండి)" : "Items (comma-separated)"}" style="flex:1 1 100%" />
+            <button type="submit" style="background:var(--blue);color:#fff">+ ${isTe ? "బల్క్ ఆర్డర్" : "Add Order"}</button>
+        </form>` : "";
+
+    app.innerHTML = statusHtml + addBulkForm + state.bulk.map(b => {
+        const statusLabel =
+            b.status === "Pending" && isTe ? "పెండింగ్" :
+            b.status === "Delivered" && isTe ? "డెలివరీ అయింది" :
+            b.status === "Cancelled" && isTe ? "రద్దయింది" : b.status;
+        const balance = Math.max(0, Number(b.total || 0) - Number(b.paid || 0));
+        return `
+            <div class="card">
+                <strong>${b.customer}</strong> — ${statusLabel} (₹${b.total}${b.paid ? `, ${isTe ? "చెల్లించింది" : "Paid"}: ₹${b.paid}` : ""})
+                <div>${isTe ? "బ్యాలెన్స్" : "Balance"}: ₹${balance} ${b.date ? `• ${b.date}` : ""}</div>
+                <div>${(b.items || []).join(", ")}</div>
+                <button type="button" onclick="speak('${b.customer} ${b.status}', '${b.customer} ${statusLabel}')">🔊</button>
+                ${canEditBulk() ? `
+                    <button type="button" onclick="editBulk('${b.id}')">${isTe ? "మార్చు" : "Edit"}</button>
+                    <button type="button" onclick="deleteBulk('${b.id}')">${isTe ? "తొలగించు" : "Delete"}</button>
+                ` : ""}
+            </div>`;
+    }).join("");
+}
+        }
+
+        function addProduct(e) {
+            e.preventDefault();
+            if (!canEditStock()) return;
+            const f = e.target;
+            const name = f.name.value.trim();
+            const te = f.te.value.trim();
+            const price = Number(f.price.value);
+            const unit = f.unit.value;
+            if (!name || !price) return;
+
+            state.products.unshift({ id: "p" + Date.now(), name, te, price, unit });
+            logUpdate("Added product: " + name);
+            saveState();
+            render();
+        }
+        function editProduct(id) {
+            if (!canEditStock()) return;
+            const p = state.products.find(x => x.id === id);
+            if (!p) return;
+            const name = prompt("Product name (EN):", p.name);
+            if (name === null) return;
+            const te = prompt("Telugu name:", p.te || "");
+            if (te === null) return;
+            const price = Number(prompt("Price (₹):", p.price));
+            if (!price || price < 1) return;
+            const unit = prompt("Unit (kg, g, L, packet, piece):", p.unit) || p.unit;
+
+            p.name = name.trim() || p.name;
+            p.te = te.trim();
+            p.price = price;
+            p.unit = unit.trim() || p.unit;
+            logUpdate("Updated stock: " + p.name);
+            saveState();
+            render();
+        }
+        function deleteProduct(id) {
+            if (!canEditStock()) return;
+            const target = state.products.find(x => x.id === id);
+            if (!target) return;
+            if (!confirm(`Delete ${target.name}?`)) return;
+            state.products = state.products.filter(x => x.id !== id);
+            logUpdate("Deleted stock: " + target.name);
+            saveState();
+            render();
+        }
+        function addDue(e) {
+            e.preventDefault();
+            if (!canEditDues()) return;
+            const f = e.target;
+            const name = f.name.value.trim();
+            const phone = f.phone.value.trim();
+            const amount = Number(f.amount.value);
+            const lastPaid = f.lastPaid.value || new Date().toISOString().slice(0, 10);
+            if (!name || !amount) return;
+
+            state.dues.unshift({ id: "d" + Date.now(), name, phone, amount, lastPaid });
+            logUpdate("Added due: " + name + " (₹" + amount + ")");
+            saveState();
+            render();
+        }
+        function addBulk(e) {
+    e.preventDefault();
+    if (!canEditBulk()) return;
+    const f = e.target;
+    const customer = f.customer.value.trim();
+    const date = f.date.value || new Date().toISOString().slice(0, 10);
+    const total = Number(f.total.value);
+    const paid = Number(f.paid.value || 0);
+    const status = f.status.value || "Pending";
+    const items = f.items.value
+        .split(",")
+        .map(s => s.trim())
+        .filter(Boolean);
+    if (!customer || !total) return;
+
+    state.bulk.unshift({
+        id: "b" + Date.now(),
+        customer,
+        date,
+        total,
+        paid,
+        status,
+        items
+    });
+    logUpdate("Added bulk order: " + customer + " (₹" + total + ")");
+    saveState();
+    render();
+}
+
+function editBulk(id) {
+    if (!canEditBulk()) return;
+    const b = state.bulk.find(x => x.id === id);
+    if (!b) return;
+
+    const customer = prompt("Customer name:", b.customer);
+    if (customer === null) return;
+    const total = Number(prompt("Total amount (₹):", b.total));
+    if (Number.isNaN(total) || total < 0) return;
+    const paid = Number(prompt("Paid amount (₹):", b.paid || 0));
+    if (Number.isNaN(paid) || paid < 0) return;
+    const status = prompt("Status (Pending, Delivered, Cancelled):", b.status) || b.status;
+    const itemsText = prompt("Items (comma-separated):", (b.items || []).join(", "));
+    if (itemsText === null) return;
+
+    b.customer = customer.trim() || b.customer;
+    b.total = total;
+    b.paid = paid;
+    b.status = status.trim();
+    b.items = itemsText.split(",").map(s => s.trim()).filter(Boolean);
+
+    logUpdate("Updated bulk order: " + b.customer);
+    saveState();
+    render();
+}
+
+function deleteBulk(id) {
+    if (!canEditBulk()) return;
+    const target = state.bulk.find(x => x.id === id);
+    if (!target) return;
+    if (!confirm(`Delete bulk order for ${target.customer}?`)) return;
+
+    state.bulk = state.bulk.filter(x => x.id !== id);
+    logUpdate("Deleted bulk order: " + target.customer);
+    saveState();
+    render();
+}
+
+        function editDue(id) {
+            if (!canEditDues()) return;
+            const d = state.dues.find(x => x.id === id);
+            if (!d) return;
+            const amount = Number(prompt("Pending amount (₹):", d.amount));
+            if (Number.isNaN(amount) || amount < 0) return;
+            const lastPaid = prompt("Last paid date (YYYY-MM-DD):", d.lastPaid || "");
+            d.amount = amount;
+            if (lastPaid !== null) d.lastPaid = lastPaid.trim();
+            logUpdate("Updated due: " + d.name + " (₹" + amount + ")");
+            saveState();
+            render();
+        }
+        function deleteDue(id) {
+            if (!canEditDues()) return;
+            const target = state.dues.find(d => d.id === id);
+            if (!target) return;
+            if (!confirm(`Delete due for ${target.name}?`)) return;
+            state.dues = state.dues.filter(d => d.id !== id);
+            logUpdate("Deleted due: " + target.name);
+            saveState();
+            render();
+        }
+        function addProductToRestock(id) {
+            if (!canEditRestock()) return;
+            const p = state.products.find(x => x.id === id);
+            if (!p) return;
+            state.restock.unshift({ id: "r" + Date.now(), name: p.name, te: p.te, qty: "1 bag", done: false });
+            logUpdate("Added to restock: " + p.name);
+            saveState();
+            render();
+        }
+        function editRestock(id) {
+            if (!canEditRestock()) return;
+            const r = state.restock.find(x => x.id === id);
+            if (!r) return;
+            const qty = prompt("Quantity:", r.qty);
+            if (qty === null) return;
+            r.qty = qty.trim() || r.qty;
+            logUpdate("Updated restock qty: " + r.name);
+            saveState();
+            render();
+        }
+        function deleteRestock(id) {
+            if (!canEditRestock()) return;
+            const target = state.restock.find(r => r.id === id);
+            if (!target) return;
+            state.restock = state.restock.filter(r => r.id !== id);
+            logUpdate("Removed restock item: " + target.name);
+            saveState();
+            render();
+        }
+        function addIdea(e) {
+            e.preventDefault();
+            if (!canEditIdeas()) return;
+            const f = e.target;
+            const name = f.name.value.trim();
+            const te = f.te.value.trim();
+            const price = Number(f.price.value);
+            const unit = f.unit.value;
+            if (!name || !price) return;
+            state.ideas.unshift({ name, te, price, unit });
+            logUpdate("Added idea: " + name);
+            saveState();
+            render();
+        }
+        function editIdea(idx) {
+            if (!canEditIdeas()) return;
+            const s = state.ideas[idx];
+            if (!s) return;
+            const name = prompt("Idea name (EN):", s.name);
+            if (name === null) return;
+            const te = prompt("Telugu name:", s.te || "");
+            if (te === null) return;
+            const price = Number(prompt("Price (₹):", s.price));
+            if (!price || price < 1) return;
+            s.name = name.trim() || s.name;
+            s.te = te.trim();
+            s.price = price;
+            logUpdate("Updated idea: " + s.name);
+            saveState();
+            render();
+        }
+        function deleteIdea(idx) {
+            if (!canEditIdeas()) return;
+            const s = state.ideas[idx];
+            if (!s) return;
+            state.ideas.splice(idx, 1);
+            logUpdate("Removed idea: " + s.name);
+            saveState();
+            render();
+        }
+        function addIdeaToRestock(idx) {
+            if (!canEditRestock()) return;
+            const idea = state.ideas[idx];
+            if (!idea) return;
+            state.restock.unshift({ id: "r" + Date.now(), name: idea.name, te: idea.te, qty: "1 box", done: false });
+            if (!state.products.some(p => p.name === idea.name)) {
+                state.products.push({ id: "p" + Date.now(), ...idea });
+            }
+            logUpdate("Suggested product added: " + idea.name);
+            saveState();
+            render();
+        }
+        function toggleRestock(id) {
+            if (!canEditRestock()) return;
+            const item = state.restock.find(r => r.id === id);
+            if (item) item.done = !item.done;
+            saveState();
+            render();
+        }
+        function renderDrawer(labels) {
+            const routes = ["dashboard", "products", "dues", "restock", "bulk", "lang"];
+            const panel = document.querySelector(".drawer-panel");
+            panel.innerHTML = labels.map((label, i) =>
+                `<button type="button" data-route="${routes[i]}">${label}</button>`).join("");
+            panel.querySelectorAll("button").forEach(btn => {
+                btn.onclick = () => {
+                    const target = btn.dataset.route;
+                    document.getElementById("drawer").classList.remove("open");
+                    if (target === "lang") {
+                        lang = lang === "en" ? "te" : "en";
+                        render();
+                        return;
+                    }
+                    route = target;
+                    render();
+                };
+            });
+        }
+
+        // Expose inline HTML handlers for module script scope
+      
+        Object.assign(window, {
+        speak,
+        addProduct,
+        editProduct,
+        deleteProduct,
+        addDue,
+        editDue,
+        deleteDue,
+        addBulk,
+        editBulk,
+        deleteBulk,
+        addProductToRestock,
+        editRestock,
+        deleteRestock,
+        addIdea,
+        editIdea,
+        deleteIdea,
+        addIdeaToRestock,
+        toggleRestock
+});
+        document.getElementById("menuBtn").onclick = () => document.getElementById("drawer").classList.add("open");
+        document.getElementById("drawerBackdrop").onclick = () => document.getElementById("drawer").classList.remove("open");
+        document.getElementById("langBtn").onclick = () => {
+            lang = lang === "en" ? "te" : "en";
+            render();
+        };
+        document.getElementById("rolePill").onclick = () => {
+            if (isDad) {
+                isDad = false;
+                render();
+                return;
+            }
+            const pin = prompt("Enter Dad PIN");
+            if (pin === DAD_PIN) {
+                isDad = true;
+                render();
+            }
+        };
+
+        async function initFirestoreSync() {
+            if (FIREBASE_CONFIG.apiKey === "YOUR_API_KEY") {
+                syncLabel = "Local only (add FIREBASE_CONFIG)";
+                render();
+                return;
+            }
+            try {
+                const firebaseApp = initializeApp(FIREBASE_CONFIG);
+                const db = getFirestore(firebaseApp);
+                storeRef = doc(db, ...STORE_DOC_PATH);
+
+                const snap = await getDoc(storeRef);
+                if (!snap.exists()) {
+                    await setDoc(storeRef, { ...state, updatedAt: Date.now() });
+                }
+
+                onSnapshot(storeRef, (docSnap) => {
+                    if (!docSnap.exists()) return;
+                    isRemoteUpdate = true;
+                    state = normalizeState(docSnap.data());
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                    syncLabel = lang === "te" ? "లైవ్ సింక్" : "Live sync";
+                    render();
+                    isRemoteUpdate = false;
+                }, () => {
+                    syncLabel = lang === "te" ? "సింక్ లోపం (స్థానిక మోడ్)" : "Sync error (local mode)";
+                    render();
+                });
+            } catch {
+                syncLabel = lang === "te" ? "స్థానిక మోడ్" : "Local mode";
+                render();
+            }
+        }
+
+        render();
+        initFirestoreSync();
+    </script>
+</body>
+</html>
