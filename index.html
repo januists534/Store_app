@@ -91,6 +91,11 @@
         }
     </style>
     <link rel="icon" href="favicon.ico">
+    <link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#2563EB">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+
 
 </head>
 <body>
@@ -697,6 +702,10 @@ function deleteBulk(id) {
                 render();
             }
         }
+        if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(console.error);
+}
+
 
         render();
         initFirestoreSync();
